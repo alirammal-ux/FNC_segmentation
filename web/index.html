@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prova pipeline c-FOS</title>
+<h1>Prova della pipeline nel browser</h1>
+<input type="file" id="file" accept="image/png" disabled>
+<pre id="log"></pre>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script>
+const log = t => document.getElementById("log").textContent += t + "\n";
+const secs = t0 => ((performance.now() - t0) / 1000).toFixed(1) + " s";
+const input = document.getElementById("file");
+ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
+
+async function setup() {
+  const t0 = performance.now();
+  log("Caricamento del modello e di Python…");
+  const session = await ort.InferenceSession.create("model.onnx");
+  const py = await loadPyodide();
+  await py.loadPackage(["numpy", "scipy", "scikit-image", "pandas", "pillow"]);
+  // the same .py files of the repository
+  for (const path of ["inference/__init__.py", "inference/pipeline.py", "evaluation/object_classifier.py",
+                      "evaluation/object_features.py", "evaluation/postprocess.py"]) {
+    const res = await fetch("../" + path);
+    if (!res.ok) throw new Error("file non trovato: " + path);
+    py.FS.mkdirTree(path.split("/")[0]);
+    py.FS.writeFile(path, await res.text());
+  }
+  py.globals.set("meta_json", await (await fetch("meta.json")).text());
+  py.runPython(`
+import io, json, sys
+sys.path.insert(0, ".")
+import numpy as np
+from PIL import Image
+from inference.pipeline import Logistic, preprocess, postprocess_cells
+meta = json.loads(meta_json)
+
+def prepare(data):
+    global img
+    img = np.array(Image.open(io.BytesIO(data.to_py())))
+    return preprocess(img, meta).ravel()
+
+def count_cells(prob):
+    p = np.asarray(prob.to_py(), np.float32).reshape(img.shape[:2])
+    return int(postprocess_cells(p, img, Logistic(meta["classifier"])).max())
+`);
+  log("Pronto in " + secs(t0) + ". Scegli un'immagine.");
+  input.disabled = false;
+
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.disabled = true;
+    try {
+      let t = performance.now();
+      log("\n" + file.name + ": rete in esecuzione…");
+      const proxy = py.globals.get("prepare")(new Uint8Array(await file.arrayBuffer()));
+      const buffer = proxy.getBuffer("f32");
+      const x = new ort.Tensor("float32", buffer.data.slice(), [1, 3, 1200, 1600]);
+      buffer.release(); proxy.destroy();
+      const out = await session.run({ image: x });
+      log("rete: " + secs(t));
+      await new Promise(r => setTimeout(r, 50));   // let the page repaint
+      t = performance.now();
+      const count = py.globals.get("count_cells")(out.prob.data);
+      log("post-processing: " + secs(t) + "\ncellule: " + count);
+    } catch (e) { log("ERRORE: " + e.message); }
+    input.value = "";
+    input.disabled = false;
+  };
+}
+setup().catch(e => log("ERRORE: " + e.message));
+</script>
+</html>

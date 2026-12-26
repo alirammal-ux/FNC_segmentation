@@ -37,7 +37,7 @@ def postprocess_cells(prob, img, classifier):
     '''Probability map (H, W) → label image of the cells (0 = background, 1..N).'''
     prob = prob.astype(np.float16).astype(np.float32)   # same rounding as evaluation/predict.py
     lab = predict_labels(prob, 0.5, min_distance=MIN_DISTANCE, min_area=MIN_AREA)
-    table = label_objects(lab, prob, img, np.zeros_like(lab))   # empty ground truth
+    table = label_objects(lab, prob, img, None)   # no ground truth
     if len(table) == 0:
         return lab
     keep = keep_objects(classifier, table, THRESHOLD)
