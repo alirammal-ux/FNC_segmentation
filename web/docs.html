@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation · c-FOS Cell Counter</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap"><div><h1>c-FOS Cell Counter</h1><p>Segmentation and counting of c-FOS nuclei. Your images stay on your computer.</p></div>
+<nav><a class="btn alt" href="./">Cell counter</a>
+<a class="btn" href="https://github.com/alirammal-ux/FNC_segmentation" target="_blank" rel="noopener">Source code</a>
+<a class="btn" href="https://doi.org/10.6092/unibo/amsacta/7347" target="_blank" rel="noopener">Dataset</a></nav></div></header>
+<main class="wrap doc">
+<h2>Overview</h2><p>The tool segments and counts c-FOS-stained neuronal nuclei in fluorescence images. It was developed on the Green collection of the Fluorescent Neuronal Cells v2 dataset (Clissa et al., 2024).</p>
+<h2>Using the tool</h2><ol><li>Add images or a folder (PNG, 8-bit RGB, 1600 × 1200 px).</li><li>Select the images and press <em>Analyse</em>.</li><li>Check the outlines, then download the CSV files: counts per image, or position and area of every cell (pixels).</li></ol>
+<p>Everything runs in your browser. Images are not uploaded. Results are lost when the page is closed.</p>
+<h2>Data</h2><div class="scroll"><table><tr><th>Set</th><th>Images</th><th>Cells</th><th>Use</th></tr><tr><td>Training</td><td>169</td><td>2690</td><td>Network training</td></tr><tr><td>Validation</td><td>43</td><td>731</td><td>Checkpoint selection and checks</td></tr><tr><td>Test</td><td>70</td><td>1172</td><td>Final evaluation only</td></tr></table></div>
+
+<h2>Network: c-ResUNet-light</h2><p>A ResUNet (Zhang et al., 2018) with the learned colour conversion of Morelli et al. (2021), without the 5 × 5 residual block, which gave no measurable gain on this collection. It has 0.50 M parameters and a receptive field of about 96 px.</p>
+<img src="img/network.png" alt="Architecture of c-ResUNet-light" style="max-width:620px;width:100%">
+<p>Training: 512 × 512 crops with flips, rotations, brightness and contrast changes; BCE + soft Dice loss; AdamW with cosine learning rate; 100 epochs.</p>
+<h2>Pipeline</h2><div class="figs"><figure><img src="img/probability.png" alt="1. Probability"><strong>1. Probability</strong><br>The network gives each pixel a probability.</figure>
+<figure><img src="img/threshold.png" alt="2. Threshold and area"><strong>2. Threshold and area</strong><br>Threshold 0.5, holes filled, objects under 300 px removed.</figure>
+<figure><img src="img/watershed.png" alt="3. Watershed"><strong>3. Watershed</strong><br>Touching cells are split (seeds at least 20 px apart).</figure>
+<figure><img src="img/classifier.png" alt="4. Classifier"><strong>4. Classifier</strong><br>Objects with P ≥ 0.51 are kept.</figure>
+</div>
+<h2>Object classifier</h2><p>A logistic regression on ten features of each object: mean probability, relative contrast, contrast, intensity, local background, area, solidity, eccentricity, distance to the nearest object and number of objects. It was trained on out-of-fold predictions. Objects touching the image border are always kept.</p>
+<h2>Test results</h2><p>70 images never used for training or for any choice. Object matching at IoU &gt; 0.5.</p><div class="scroll"><table><tr><th>Method</th><th>Object F1</th><th>Precision</th><th>Recall</th><th>Dice</th><th>MAE</th></tr><tr><td><strong>This pipeline</strong></td><td>0.836 [0.811, 0.859]</td><td>0.826</td><td>0.846</td><td>0.758</td><td>3.5</td></tr><tr><td>Cellpose-SAM fine-tuned</td><td>0.819</td><td>0.861</td><td>0.782</td><td>0.743</td><td>3.8</td></tr><tr><td>Cellpose-SAM zero-shot</td><td>0.574</td><td>0.412</td><td>0.944</td><td>0.579</td><td>21.6</td></tr><tr><td>Robust threshold</td><td>0.506</td><td>0.441</td><td>0.595</td><td>0.579</td><td>9.8</td></tr></table></div>
+<p>The difference in F1 with fine-tuned Cellpose-SAM is not demonstrable.</p>
+<h2>Limitations</h2><ul><li>Faint cells are the main source of errors; their annotation is subjective.</li><li>Touching cells are only partly separated.</li><li>Other stainings, magnifications or image sizes are outside the scope of the model.</li><li>For research use: check the outlines before using the counts.</li></ul>
+<h2>References</h2><ul><li>Clissa et al. (2024), <a href="https://doi.org/10.6092/unibo/amsacta/7347">Fluorescent Neuronal Cells v2</a>, CC BY 4.0. Example figures come from this dataset.</li><li>Morelli et al. (2021), c-ResUNet.</li><li>Zhang et al. (2018), ResUNet.</li></ul>
+</main>
+<footer><div class="wrap">Ali Rammal</div></footer>
+</body>
+</html>

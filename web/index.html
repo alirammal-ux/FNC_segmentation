@@ -3,70 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Segmentation and counting of c-FOS nuclei</title>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
-<style>
-:root{--ink:#0d1f16;--green:#146c43;--leaf:#a5cf8c;--sun:#ffd36b;--sky:#7ea3d8}
-*{box-sizing:border-box}body{margin:0;background:#e9f5ec;color:var(--ink);font:16px/1.45 "Public Sans",system-ui,sans-serif}
-header{background:var(--green);color:#fff;padding:22px 28px;border-bottom:8px solid var(--sun)}
-h1{margin:0;font-size:clamp(24px,3.5vw,36px);font-weight:800}header p{margin:4px 0 0}
-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:20px;padding:20px;max-width:1400px;margin:auto}
-@media(max-width:820px){main{grid-template-columns:1fr}}
-section,aside{background:#fff;border-radius:10px;padding:18px;border-top:6px solid var(--green)}
-aside{border-top-color:var(--sky)}h2{margin:0 0 10px;font-size:20px;color:var(--green)}
-#drop{border:3px dashed var(--green);background:#f3faf0;border-radius:10px;padding:22px;text-align:center}
-#drop.over{background:var(--leaf)}
-input[type=file]{display:none}
-button{font:600 15px "Public Sans",sans-serif;background:var(--green);color:#fff;border:0;border-radius:6px;padding:9px 16px;cursor:pointer;margin:4px}
-button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid var(--sun)}
-.rules{background:#fff3cf;border-left:6px solid var(--sun);padding:10px 14px;margin:12px 0}
-#status{font-weight:600;padding:10px 14px;border-radius:6px;background:#e4edfa}#status.error{background:#fde0dc;color:#8c1d12}
-progress{width:100%;height:12px;accent-color:var(--green)}
-canvas{width:100%;height:auto;border-radius:8px}
-#count{font-size:26px;font-weight:800;color:var(--green)}
-table{border-collapse:collapse;width:100%}th{background:var(--leaf);text-align:left}td,th{padding:7px 10px;border-bottom:1px solid #cfe3d4}
-tbody tr{cursor:pointer}tbody tr:hover{background:#fff3cf}
-figure{margin:0 0 6px}img{width:100%;border-radius:8px;display:block}
-figcaption{font-weight:600;padding:5px 10px;border-radius:6px;margin-bottom:5px;background:var(--leaf)}
-figure:nth-of-type(2) figcaption{background:#f6c1ee}figure:nth-of-type(3) figcaption{background:#b9ecf7}figure:nth-of-type(4) figcaption{background:var(--sun)}
-.arrow{text-align:center;font-size:22px;color:var(--green);margin:0}
-footer{text-align:center;padding:14px}a{color:var(--green);font-weight:600}
-</style>
+<title>c-FOS cell counter</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>c-FOS nuclei counter</h1><p>Segment and count nuclei in your images. Images stay on your computer.</p></header>
-<main>
-<section>
-<h2>1. Add images</h2>
-<div id="drop"><strong>Drop images or a folder here</strong><br>
-<button id="pickFiles" disabled>Choose images</button><button id="pickDir" disabled>Choose folder</button>
-<input type="file" id="files" accept=".png" multiple><input type="file" id="dir" webkitdirectory multiple></div>
-<div class="rules"><strong>Accepted:</strong> PNG, 8-bit RGB, 1600 × 1200 px.<br><strong>Reliable only for:</strong> green c-FOS staining at the dataset magnification.</div>
-<p id="examples" hidden>Try an example: </p>
-<div id="status" role="status">Loading…</div>
-<progress id="bar" max="1" value="0" hidden></progress><button id="stop" hidden>Stop</button>
-
-<div id="result" hidden>
-<h2>2. Results</h2>
-<div><button id="counts">Counts CSV</button><button id="cellsCsv">Cells CSV</button><button id="mask">Label mask</button>
-<label><input type="checkbox" id="show" checked> Outlines</label></div>
-<p id="count"></p>
-<canvas id="view" width="1600" height="1200"></canvas>
-<table><thead><tr><th>Image</th><th>Cells</th></tr></thead><tbody id="rows"></tbody></table>
-</div>
-</section>
-<aside>
-<h2>The model</h2>
-<img src="img/network.png" alt="c-ResUNet-light architecture">
-<h2 style="margin-top:18px">The pipeline</h2>
-<figure><figcaption>Network: cell probability</figcaption><img src="img/probability.png" alt="Probability map"></figure><p class="arrow">↓</p>
-<figure><figcaption>Threshold and minimum area</figcaption><img src="img/threshold.png" alt="Objects outlined in magenta"></figure><p class="arrow">↓</p>
-<figure><figcaption>Watershed: split touching cells</figcaption><img src="img/watershed.png" alt="Separated cells outlined in cyan"></figure><p class="arrow">↓</p>
-<figure><figcaption>Classifier: keep likely cells</figcaption><img src="img/classifier.png" alt="Final cells outlined in green"></figure>
-</aside>
+<header><div class="wrap"><div><h1>c-FOS Cell Counter</h1><p>Segmentation and counting of c-FOS nuclei.</p></div>
+<nav class="tabs"><span id="slider"></span><a href="#" id="tabApp">Cell counter</a><a href="#docs" id="tabDocs">Documentation</a></nav></div></header>
+<main class="wrap" id="app">
+<div class="row"><button id="pickFiles">Add images</button><button class="alt" id="pickDir">Add folder</button><button class="alt" id="example" hidden>Load example folder</button>
+<span><strong>PNG · 8-bit RGB · 1600 × 1200 px</strong> · green c-FOS staining, nuclei about 30 px wide</span>
+<input type="file" id="files" accept=".png" multiple hidden><input type="file" id="dir" webkitdirectory multiple hidden></div>
+<div id="progress"><span id="spin"></span><p id="status" role="status">Loading the model…</p></div>
+<div id="track" hidden><div id="fill"></div></div>
+<div id="empty"><strong>Drop images or a folder here</strong></div>
+<div id="work" hidden><div><div class="tools"><label><input type="checkbox" id="all"> Select all</label><button class="alt" id="remove">Remove selected</button></div><div id="list"></div></div>
+<div><strong id="count"></strong> <label><input type="checkbox" id="show" checked> Outlines</label><canvas id="view" width="1600" height="1200"></canvas></div></div>
+<div class="row"><button id="go" disabled>Process</button><button class="alt" id="counts" hidden>Download counts CSV</button><button class="alt" id="cellsCsv" hidden>Download cells CSV</button></div>
 </main>
-<footer><a href="https://github.com/alirammal-ux/FNC_segmentation">Code by Ali Rammal</a> · Data: <a href="https://doi.org/10.6092/unibo/amsacta/7347">Clissa et al., 2024</a> (CC BY 4.0)</footer>
+<main class="wrap doc" id="docs" hidden>
+<nav class="toc"><a href="#docs-overview">Overview</a><a href="#docs-using-the-tool">Using the tool</a><a href="#docs-privacy">Privacy</a><a href="#docs-network">Network</a><a href="#docs-pipeline">Pipeline</a><a href="#docs-object-classifier">Object classifier</a><a href="#docs-test-results">Test results</a><a href="#docs-limitations">Limitations</a><a href="#docs-references">References</a><hr>
+<a class="ext" href="https://github.com/alirammal-ux/FNC_segmentation" target="_blank" rel="noopener">Source code ↗</a>
+<a class="ext" href="https://doi.org/10.6092/unibo/amsacta/7347" target="_blank" rel="noopener">Dataset ↗</a></nav>
+<article>
+<h2 id="docs-overview">Overview</h2><p>The tool segments and counts c-FOS-stained neuronal nuclei in fluorescence images. It was developed on the Green collection of the Fluorescent Neuronal Cells v2 dataset (Clissa et al., 2024).</p>
+<h2 id="docs-using-the-tool">Using the tool</h2><ol><li>Add images, or a folder and tick the images you want.</li><li>Press <em>Process</em>. A ✓ and the cell count appear next to each analysed image.</li><li>Click a name to check the outlines, then download the CSV files.</li></ol>
+<h2 id="docs-privacy">Privacy: your images stay on your computer</h2>
+<p>The network and the whole pipeline run inside your browser. The page downloads the model and the software libraries to your computer; your images are never sent to a server.</p>
+<ul><li>You do not have to share sensitive or unpublished research data with anyone.</li><li>No account, registration or installation is needed.</li><li>Images and results are kept only in memory and are gone when you close the page.</li></ul>
+<p>The libraries are downloaded from the jsDelivr network, so an internet connection is needed. The source code is public and can be inspected.</p>
+<h2 id="docs-network">Network: c-ResUNet-light</h2><p>A ResUNet (Zhang et al., 2018) with the learned colour conversion of Morelli et al. (2021), without the 5 × 5 residual block, which gave no measurable gain on this collection. It has 0.50 M parameters and a receptive field of about 96 px.</p>
+<img src="img/network.png" alt="Architecture of c-ResUNet-light" style="max-width:620px;width:100%">
+<p>Training: 512 × 512 crops with flips, rotations, brightness and contrast changes; BCE + soft Dice loss; AdamW with cosine learning rate; 100 epochs.</p>
+<h2 id="docs-pipeline">Pipeline</h2><div class="flow"><figure><img src="img/probability.png" alt="1. Probability"><strong>1. Probability</strong><br>The network gives each pixel a probability.</figure>
+<b aria-hidden="true">→</b>
+<figure><img src="img/threshold.png" alt="2. Threshold and area"><strong>2. Threshold and area</strong><br>Threshold 0.5, holes filled, objects under 300 px removed.</figure>
+<b aria-hidden="true">→</b>
+<figure><img src="img/watershed.png" alt="3. Watershed"><strong>3. Watershed</strong><br>Touching cells are split (seeds at least 20 px apart).</figure>
+<b aria-hidden="true">→</b>
+<figure><img src="img/classifier.png" alt="4. Classifier"><strong>4. Classifier</strong><br>Objects with P ≥ 0.51 are kept.</figure>
+</div>
+<h2 id="docs-object-classifier">Object classifier</h2><p>A logistic regression on ten features of each object: mean probability, relative contrast, contrast, intensity, local background, area, solidity, eccentricity, distance to the nearest object and number of objects. It was trained on out-of-fold predictions. Objects touching the image border are always kept.</p>
+<h2 id="docs-test-results">Test results</h2><p>70 images never used for training or for any choice. Object matching at IoU &gt; 0.5.</p><div class="scroll"><table><tr><th>Method</th><th>Object F1</th><th>Precision</th><th>Recall</th><th>Dice</th><th>MAE</th></tr><tr><td><strong>This pipeline</strong></td><td>0.836 [0.811, 0.859]</td><td>0.826</td><td>0.846</td><td>0.758</td><td>3.5</td></tr><tr><td>Cellpose-SAM fine-tuned</td><td>0.819</td><td>0.861</td><td>0.782</td><td>0.743</td><td>3.8</td></tr><tr><td>Cellpose-SAM zero-shot</td><td>0.574</td><td>0.412</td><td>0.944</td><td>0.579</td><td>21.6</td></tr><tr><td>Robust threshold</td><td>0.506</td><td>0.441</td><td>0.595</td><td>0.579</td><td>9.8</td></tr></table></div>
 
+<h2 id="docs-limitations">Limitations</h2><ul><li>Faint cells are the main source of errors; their annotation is subjective.</li><li>Touching cells are only partly separated.</li><li>Other stainings, magnifications or image sizes are outside the scope of the model.</li><li>For research use: check the outlines before using the counts.</li></ul>
+<h2 id="docs-references">References</h2><ul><li>Clissa et al. (2024), <a href="https://doi.org/10.6092/unibo/amsacta/7347">Fluorescent Neuronal Cells v2</a>, CC BY 4.0. Example figures come from this dataset.</li><li>Morelli et al. (2021), c-ResUNet.</li><li>Zhang et al. (2018), ResUNet.</li></ul>
+</article>
+</main>
+<footer><div class="wrap">Ali Rammal · Training data: Clissa et al., 2024 (CC BY 4.0)</div></footer>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
 <script>
@@ -74,7 +57,7 @@ const $ = id => document.getElementById(id);
 const say = (t, bad) => { $("status").textContent = t; $("status").className = bad ? "error" : ""; };
 const paint = () => new Promise(r => setTimeout(r, 50));
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
-let session, py, current, results = [], busy = true, stop = false;
+let session, py, current, items = [], examples = [], ready = false, busy = false, stop = false, reading = 0, failed = false;
 
 const PY = `
 import io, json, sys
@@ -125,17 +108,14 @@ async function setup() {
   }
   py.globals.set("meta_json", await (await fetch("meta.json")).text());
   py.runPython(PY);
-  busy = false; $("pickFiles").disabled = $("pickDir").disabled = false;
-  say("Ready. Choose images or a folder.");
-  const list = await fetch("examples/examples.json");
-  if (!list.ok) return;
-  for (const f of await list.json()) {
-    const b = document.createElement("button");
-    b.textContent = f;
-    b.onclick = async () => process([new File([await (await fetch("examples/" + f)).blob()], f)]);
-    $("examples").append(b, " ");
-  }
-  $("examples").hidden = false;
+  ready = true; refresh(); say("Ready. Add images, tick them and press Process.");
+}
+
+// kept apart from setup(), so a missing example folder never looks like a loading error
+async function findExamples() {
+  const res = await fetch("examples/examples.json");
+  if (!res.ok) return;
+  examples = await res.json(); $("example").hidden = false;
 }
 
 async function analyse(file) {
@@ -150,71 +130,121 @@ async function analyse(file) {
   return { cells: JSON.parse(json), overlay: new Blob([overlay], { type: "image/png" }), labels };
 }
 
-async function process(files) {
-  if (busy || !files.length) return;
-  busy = true; stop = false; results = []; current = null;
-  $("rows").replaceChildren(); $("result").hidden = true;
-  $("bar").hidden = false; $("bar").max = files.length; $("bar").value = 0; $("stop").hidden = files.length < 2;
-  for (const [i, file] of files.entries()) {
-    if (stop) break;
-    const name = file.webkitRelativePath || file.path || file.name;
-    say(`Analysing ${i + 1} of ${files.length}: ${name}. The page may pause for a few seconds.`);
-    await paint();
-    const r = { name, file };
-    try {
-      if (!/\.png$/i.test(file.name)) throw new Error("ValueError: not a PNG file");
-      Object.assign(r, await analyse(file));
-    } catch (e) { r.error = e.message.trim().split("\n").pop().replace(/^.*?Error: /, ""); }
-    results.push(r); addRow(r); $("bar").value = i + 1; $("result").hidden = false;
-    if (!r.error && !current) await open(r);
+// reads the PNG header only: the reason a file cannot be analysed, or "" if it can
+async function check(file) {
+  const b = new DataView(await file.slice(0, 26).arrayBuffer());
+  if (b.byteLength < 26 || b.getUint32(0) !== 0x89504e47) return "not a PNG file";
+  const w = b.getUint32(16), h = b.getUint32(20);
+  if (w !== 1600 || h !== 1200) return `size ${w} × ${h}, needs 1600 × 1200`;
+  return b.getUint8(24) === 8 && b.getUint8(25) === 2 ? "" : "needs 8-bit RGB";
+}
+
+async function add(files, fromFolder) {
+  const key = f => [f.webkitRelativePath || f.name, f.size, f.lastModified].join("|");
+  const list = [...files].filter(f => !f.name.startsWith("."))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  reading++; refresh();
+  for (const file of list) {
+    if (items.some(x => key(x.file) === key(file))) continue;
+    const item = { file, row: document.createElement("div"), box: document.createElement("input"), mark: document.createElement("em") };
+    const name = document.createElement("span");
+    items.push(item);
+    item.error = await check(file);
+    item.row.className = "item"; item.box.type = "checkbox";
+    item.box.checked = !fromFolder && !item.error;     // a folder arrives unticked: you choose
+    item.box.onchange = refresh; name.textContent = file.name; name.onclick = () => open(item);
+    if (item.error) { item.mark.textContent = item.error; item.mark.className = "bad"; }
+    item.row.append(item.box, name, item.mark); $("list").append(item.row);
   }
-  const ok = results.filter(r => !r.error), bad = results.length - ok.length;
-  const total = ok.reduce((n, r) => n + r.cells.length, 0);
-  say(`${stop ? "Stopped." : "Done."} ${ok.length} image(s) analysed, ${total} cells in total.` +
-      (bad ? ` ${bad} file(s) skipped: see the reason in the table.` : ""), !ok.length);
-  $("bar").hidden = $("stop").hidden = true; busy = false;
+  reading--; refresh();
+  if (!current && items.length) await open(items[0]);
+  if (!busy && !reading) say(fromFolder ? "Folder loaded: tick the images to analyse, then press Process." : "Press Process to analyse the ticked images.");
 }
 
-function addRow(r) {
-  const tr = $("rows").insertRow();
-  tr.insertCell().textContent = r.name;
-  tr.insertCell().textContent = r.error ? "Skipped: " + r.error : r.cells.length;
-  if (!r.error) tr.onclick = () => open(r);
+const pending = () => items.filter(x => x.box.checked && !x.error && !x.result);
+
+function refresh() {
+  $("spin").hidden = !(reading || busy || (!ready && !failed));
+  $("work").hidden = !items.length; $("empty").hidden = !!items.length;
+  $("go").textContent = busy ? (stop ? "Stopping…" : "Stop") : "Process";
+  $("go").className = busy ? "stop" : "";
+  $("go").disabled = busy ? stop : !(ready && pending().length);
+  $("remove").disabled = busy || !items.some(x => x.box.checked);
+  $("all").checked = items.length > 0 && items.every(x => x.box.checked);
+  $("counts").hidden = !items.some(x => x.result); $("cellsCsv").hidden = $("counts").hidden;
 }
 
-async function open(r) {
-  current = r;
-  current.bitmaps = [await createImageBitmap(r.file), await createImageBitmap(r.overlay)];
-  $("count").textContent = `${r.name}: ${r.cells.length} cells`;
-  draw();
+async function run() {
+  const queue = pending(), progress = n => $("fill").style.width = 100 * n / queue.length + "%";
+  busy = true; stop = false; $("track").hidden = false; progress(0); refresh();
+  let done = 0;
+  for (const item of queue) {
+    if (stop) break;
+    say(`Analysing ${item.file.name} (${done + 1} of ${queue.length}). The page may pause for a few seconds.`);
+    item.mark.textContent = "processing…";
+    await paint();
+    try {
+      item.result = await analyse(item.file);
+      item.mark.textContent = `✓ ${item.result.cells.length} cells`;
+      await open(item);
+    } catch (e) {
+      item.error = e.message.trim().split("\n").pop().replace(/^.*?Error: /, "");
+      item.mark.textContent = item.error; item.mark.className = "bad";
+    }
+    progress(++done); refresh();
+  }
+  busy = false; $("track").hidden = true; refresh();
+  say(`${stop ? "Stopped" : "Finished"}: ${done} of ${queue.length} image(s) processed.`);
+}
+
+async function open(item) {
+  current?.row.classList.remove("on");
+  current = item; item.row.classList.add("on");
+  try {
+    item.picture ??= await createImageBitmap(item.file);
+    if (item.result) item.outline ??= await createImageBitmap(item.result.overlay);
+  } catch { item.picture = null; }
+  if (current === item) draw();
 }
 
 function draw() {
-  if (!current) return;
-  const c = $("view").getContext("2d");
-  c.drawImage(current.bitmaps[0], 0, 0);
-  if ($("show").checked) c.drawImage(current.bitmaps[1], 0, 0);
+  const c = $("view").getContext("2d"), x = current;
+  $("view").hidden = !x?.picture;
+  $("count").textContent = !x ? "" : x.file.name + (x.result ? `: ${x.result.cells.length} cells` : "");
+  if (!x?.picture) return;
+  $("view").width = x.picture.width; $("view").height = x.picture.height;
+  c.drawImage(x.picture, 0, 0);
+  if (x.outline && $("show").checked) c.drawImage(x.outline, 0, 0);
 }
 
-function save(data, type, file) {
+function save(rows, file) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([data], { type })); a.download = file; a.click();
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = file; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 // quoted, and no leading = + - @ (spreadsheets would read it as a formula)
 const q = v => '"' + String(v).replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
-const csv = (rows, file) => save(rows.map(r => r.join(",")).join("\n"), "text/csv", file);
-$("counts").onclick = () => csv([["image", "cells", "status"],
-  ...results.map(r => [q(r.name), r.error ? "" : r.cells.length, q(r.error || "ok")])], "counts.csv");
-$("cellsCsv").onclick = () => csv([["image", "cell", "x_px", "y_px", "area_px"],
-  ...results.filter(r => !r.error).flatMap(r => r.cells.map(c => [q(r.name), ...c]))], "cells.csv");
-$("mask").onclick = () => current && save(current.labels, "image/png", current.file.name.replace(/\.png$/i, "_labels.png"));
+const done = () => items.filter(x => x.result);
+$("counts").onclick = () => save([["image", "cells"], ...done().map(x => [q(x.file.name), x.result.cells.length])], "counts.csv");
+$("cellsCsv").onclick = () => save([["image", "cell", "x_px", "y_px", "area_px"],
+  ...done().flatMap(x => x.result.cells.map(c => [q(x.file.name), ...c]))], "cells.csv");
+
+$("go").onclick = () => { if (busy) { stop = true; refresh(); } else run(); };
+$("all").onchange = () => { for (const x of items) x.box.checked = $("all").checked; refresh(); };
+$("remove").onclick = () => {
+  for (const x of items.filter(x => x.box.checked)) x.row.remove();
+  items = items.filter(x => !x.box.checked);
+  if (!items.includes(current)) { current = null; draw(); if (items.length) open(items[0]); }
+  refresh();
+};
 $("show").onchange = draw;
-$("stop").onclick = () => stop = true;
 $("pickFiles").onclick = () => $("files").click();
 $("pickDir").onclick = () => $("dir").click();
-const sorted = list => [...list].filter(f => !f.name.startsWith(".")).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-for (const id of ["files", "dir"]) $(id).onchange = e => { process(sorted(e.target.files)); e.target.value = ""; };
+$("files").onchange = e => { add([...e.target.files], false); e.target.value = ""; };
+$("dir").onchange = e => { add([...e.target.files], true); e.target.value = ""; };
+$("example").onclick = async () => add(await Promise.all(examples.map(async f =>
+  new File([await (await fetch("examples/" + f)).blob()], f, { lastModified: 0 }))), false);
 
 async function walk(entry) {
   if (entry.isFile) return [await new Promise((ok, no) => entry.file(ok, no))];
@@ -225,14 +255,39 @@ async function walk(entry) {
     for (const e of batch) found.push(...await walk(e));
   }
 }
-for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, async e => {
+for (const t of ["dragover", "dragleave", "drop"]) document.addEventListener(t, async e => {
   e.preventDefault();
-  $("drop").classList.toggle("over", t === "dragover");
+  document.body.classList.toggle("over", t === "dragover");
   if (t !== "drop") return;
   const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
-  process(sorted((await Promise.all(entries.map(walk))).flat()));
+  add((await Promise.all(entries.map(walk))).flat(), entries.some(x => x.isDirectory));
 });
-setup().catch(e => say("Loading failed: " + e.message + ". Check your connection and reload.", true));
+// documentation is a section of the same page, so the analysed images are not lost
+const slide = () => {
+  const tab = document.querySelector(".tabs a.on");
+  $("slider").style.width = tab.offsetWidth + "px"; $("slider").style.left = tab.offsetLeft + "px";
+};
+const route = () => {
+  const docs = location.hash.startsWith("#docs"); $("docs").hidden = !docs; $("app").hidden = docs;
+  $("tabApp").classList.toggle("on", !docs); $("tabDocs").classList.toggle("on", docs); slide();
+};
+addEventListener("resize", slide);
+document.fonts.ready.then(slide);
+addEventListener("hashchange", route); route();
+// the section being read is the last heading that has reached the top of the window
+const links = [...document.querySelectorAll(".toc a:not(.ext)")];
+function spy() {
+  if ($("docs").hidden) return;
+  let active = links[0];
+  for (const a of links) if ($(a.hash.slice(1)).getBoundingClientRect().top <= 120) active = a;
+  for (const a of links) a.classList.toggle("on", a === active);
+}
+addEventListener("scroll", spy, { passive: true });
+addEventListener("resize", spy);
+addEventListener("hashchange", spy);
+spy();
+findExamples();
+setup().catch(e => { failed = true; refresh(); say("Loading failed: " + e.message + ". Check your connection and reload.", true); });
 </script>
 </body>
 </html>
