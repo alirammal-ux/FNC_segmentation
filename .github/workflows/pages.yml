@@ -1,0 +1,50 @@
+# Builds the site and publishes it on GitHub Pages at every push to main.
+name: Publish site
+
+on: #eventi che avvviano il lavoro
+  push: #parte ad ogni push sul main 
+    branches: [main]
+  workflow_dispatch:        # "Run workflow" button in the Actions tab, aggiunge pulsante per avviarlo a mano 
+
+permissions:                # only what publishing needs; no write access to the code
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      # official actions, pinned to the exact commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1            # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reuse the libraries of an earlier run
+        id: libs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9                # v6.1.0
+        with:
+          path: web/vendor
+          key: vendor-${{ hashFiles('inference/vendor.py') }}   # new versions in the script → new download
+      - name: Download the browser libraries (checksums verified)
+        if: steps.libs.outputs.cache-hit != 'true'
+        run: python3 -m inference.vendor
+      - name: Collect only the files of the site
+        run: |
+          test -f web/model.onnx && test -f web/meta.json
+          mkdir -p _site/inference _site/evaluation
+          cp -r web _site/web
+          cp inference/__init__.py inference/pipeline.py _site/inference/
+          cp evaluation/{object_classifier,object_features,postprocess}.py _site/evaluation/
+          echo '<!doctype html><meta http-equiv="refresh" content="0; url=web/">' > _site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346          # v5.0.1

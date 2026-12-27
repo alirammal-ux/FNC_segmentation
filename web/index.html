@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>c-FOS cell counter</title>
 <link rel="stylesheet" href="style.css">
@@ -18,7 +19,7 @@
 <div id="empty"><strong>Drop images or a folder here</strong></div>
 <div id="work" hidden><div><div class="tools"><label><input type="checkbox" id="all"> Select all</label><button class="alt" id="remove">Remove selected</button></div><div id="list"></div></div>
 <div><strong id="count"></strong> <label><input type="checkbox" id="show" checked> Outlines</label><canvas id="view" width="1600" height="1200"></canvas></div></div>
-<div class="row"><button id="go" disabled>Process</button><button class="alt" id="counts" hidden>Download counts CSV</button><button class="alt" id="cellsCsv" hidden>Download cells CSV</button></div>
+<div class="row"><button id="go" disabled>Process</button><button class="alt" id="counts" hidden>Download counts CSV</button><button class="alt" id="cellsCsv" hidden>Download cells CSV</button><button class="alt" id="masks" hidden>Download masks</button></div>
 </main>
 <main class="wrap doc" id="docs" hidden>
 <nav class="toc"><a href="#docs-overview">Overview</a><a href="#docs-using-the-tool">Using the tool</a><a href="#docs-privacy">Privacy</a><a href="#docs-network">Network</a><a href="#docs-pipeline">Pipeline</a><a href="#docs-object-classifier">Object classifier</a><a href="#docs-test-results">Test results</a><a href="#docs-limitations">Limitations</a><a href="#docs-references">References</a><hr>
@@ -26,11 +27,11 @@
 <a class="ext" href="https://doi.org/10.6092/unibo/amsacta/7347" target="_blank" rel="noopener">Dataset ↗</a></nav>
 <article>
 <h2 id="docs-overview">Overview</h2><p>The tool segments and counts c-FOS-stained neuronal nuclei in fluorescence images. It was developed on the Green collection of the Fluorescent Neuronal Cells v2 dataset (Clissa et al., 2024).</p>
-<h2 id="docs-using-the-tool">Using the tool</h2><ol><li>Add images, or a folder and tick the images you want.</li><li>Press <em>Process</em>. A ✓ and the cell count appear next to each analysed image.</li><li>Click a name to check the outlines, then download the CSV files.</li></ol>
+<h2 id="docs-using-the-tool">Using the tool</h2><ol><li>Add images, or a folder and tick the images you want.</li><li>Press <em>Process</em>. A ✓ and the cell count appear next to each analysed image.</li><li>Click a name to check the outlines, then download the CSV files or the masks (a ZIP with a black and white mask per image, and a label image in which each cell has its own number).</li></ol>
 <h2 id="docs-privacy">Privacy: your images stay on your computer</h2>
 <p>The network and the whole pipeline run inside your browser. The page downloads the model and the software libraries to your computer; your images are never sent to a server.</p>
 <ul><li>You do not have to share sensitive or unpublished research data with anyone.</li><li>No account, registration or installation is needed.</li><li>Images and results are kept only in memory and are gone when you close the page.</li></ul>
-<p>The libraries are downloaded from the jsDelivr network, so an internet connection is needed. The source code is public and can be inspected.</p>
+<p>The model and all software libraries are served by this site itself, and the page is set to block connections to any other site. The source code is public and can be inspected.</p>
 <h2 id="docs-network">Network: c-ResUNet-light</h2><p>A ResUNet (Zhang et al., 2018) with the learned colour conversion of Morelli et al. (2021), without the 5 × 5 residual block, which gave no measurable gain on this collection. It has 0.50 M parameters and a receptive field of about 96 px.</p>
 <img src="img/network.png" alt="Architecture of c-ResUNet-light" style="max-width:620px;width:100%">
 <p>Training: 512 × 512 crops with flips, rotations, brightness and contrast changes; BCE + soft Dice loss; AdamW with cosine learning rate; 100 epochs.</p>
@@ -50,17 +51,17 @@
 </article>
 </main>
 <footer><div class="wrap">Ali Rammal · Training data: Clissa et al., 2024 (CC BY 4.0)</div></footer>
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"></script>
-<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script src="vendor/ort/ort.wasm.min.js"></script>
+<script src="vendor/pyodide/pyodide.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const say = (t, bad) => { $("status").textContent = t; $("status").className = bad ? "error" : ""; };
 const paint = () => new Promise(r => setTimeout(r, 50));
-ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
+ort.env.wasm.wasmPaths = new URL("vendor/ort/", location.href).href;
 let session, py, current, items = [], examples = [], ready = false, busy = false, stop = false, reading = 0, failed = false;
 
 const PY = `
-import io, json, sys
+import io, json, sys, zipfile
 sys.path.insert(0, ".")
 import numpy as np
 from PIL import Image
@@ -91,13 +92,28 @@ def analyse(prob):
     Image.fromarray(labels.astype(np.uint16)).save(buf, "PNG")
     out = io.BytesIO()
     Image.fromarray(rgba).save(out, "PNG")
-    return json.dumps(cells), out.getvalue(), buf.getvalue()
+    white = io.BytesIO()
+    Image.fromarray((labels > 0).astype(np.uint8) * 255).save(white, "PNG")
+    return json.dumps(cells), out.getvalue(), buf.getvalue(), white.getvalue()
+
+def make_zip(files):
+    buf, used = io.BytesIO(), set()
+    with zipfile.ZipFile(buf, "w") as z:   # PNGs are already compressed
+        for name, mask, labels in files:
+            stem = name.rsplit(".", 1)[0]
+            new, k = stem, 2
+            while new in used:             # same file name from different folders
+                new, k = f"{stem}_{k}", k + 1
+            used.add(new)
+            z.writestr(f"masks/{new}.png", bytes(mask))
+            z.writestr(f"labels/{new}_labels.png", bytes(labels))
+    return buf.getvalue()
 `;
 
 async function setup() {
   say("Loading the model and Python (the first visit takes longer)…");
   session = await ort.InferenceSession.create("model.onnx");
-  py = await loadPyodide();
+  py = await loadPyodide({ indexURL: "vendor/pyodide/" });
   await py.loadPackage(["numpy", "scipy", "scikit-image", "pandas", "pillow"]);
   for (const path of ["inference/__init__.py", "inference/pipeline.py", "evaluation/object_classifier.py",
                       "evaluation/object_features.py", "evaluation/postprocess.py"]) {
@@ -126,8 +142,8 @@ async function analyse(file) {
   const out = await session.run({ image: x });
   await paint();
   const res = py.globals.get("analyse")(out.prob.data);
-  const [json, overlay, labels] = res.toJs(); res.destroy();
-  return { cells: JSON.parse(json), overlay: new Blob([overlay], { type: "image/png" }), labels };
+  const [json, overlay, labels, mask] = res.toJs(); res.destroy();
+  return { cells: JSON.parse(json), overlay: new Blob([overlay], { type: "image/png" }), labels, mask };
 }
 
 // reads the PNG header only: the reason a file cannot be analysed, or "" if it can
@@ -171,7 +187,7 @@ function refresh() {
   $("go").disabled = busy ? stop : !(ready && pending().length);
   $("remove").disabled = busy || !items.some(x => x.box.checked);
   $("all").checked = items.length > 0 && items.every(x => x.box.checked);
-  $("counts").hidden = !items.some(x => x.result); $("cellsCsv").hidden = $("counts").hidden;
+  $("counts").hidden = !items.some(x => x.result); $("cellsCsv").hidden = $("masks").hidden = $("counts").hidden;
 }
 
 async function run() {
@@ -230,6 +246,15 @@ $("counts").onclick = () => save([["image", "cells"], ...done().map(x => [q(x.fi
 $("cellsCsv").onclick = () => save([["image", "cell", "x_px", "y_px", "area_px"],
   ...done().flatMap(x => x.result.cells.map(c => [q(x.file.name), ...c]))], "cells.csv");
 
+$("masks").onclick = () => {
+  const files = py.toPy(done().map(x => [x.file.name, x.result.mask, x.result.labels]));
+  const res = py.globals.get("make_zip")(files), zip = res.toJs();
+  res.destroy(); files.destroy();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([zip], { type: "application/zip" })); a.download = "masks.zip"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
 $("go").onclick = () => { if (busy) { stop = true; refresh(); } else run(); };
 $("all").onchange = () => { for (const x of items) x.box.checked = $("all").checked; refresh(); };
 $("remove").onclick = () => {
@@ -279,13 +304,15 @@ const links = [...document.querySelectorAll(".toc a:not(.ext)")];
 function spy() {
   if ($("docs").hidden) return;
   let active = links[0];
-  for (const a of links) if ($(a.hash.slice(1)).getBoundingClientRect().top <= 120) active = a;
+  for (const a of links) if ($(a.hash.slice(1)).getBoundingClientRect().top <= document.querySelector("header").offsetHeight + 40) active = a;
   for (const a of links) a.classList.toggle("on", a === active);
 }
 addEventListener("scroll", spy, { passive: true });
 addEventListener("resize", spy);
 addEventListener("hashchange", spy);
 spy();
+const head = () => document.documentElement.style.setProperty("--head", document.querySelector("header").offsetHeight + "px");
+addEventListener("resize", head); head();
 findExamples();
 setup().catch(e => { failed = true; refresh(); say("Loading failed: " + e.message + ". Check your connection and reload.", true); });
 </script>
