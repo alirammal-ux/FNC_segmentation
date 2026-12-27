@@ -9,15 +9,15 @@ on: #eventi che avvviano il lavoro
 permissions:                # only what publishing needs; no write access to the code
   contents: read
   pages: write
-  id-token: write
+  id-token: write #può ottenere un certificato temporaneo che dimostra a GitHub Pages da quale lavoro arriva la pubblicazione.
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: true #: se arriva un nuovo push, quella in corso viene annullata.
 
-jobs:
-  publish:
-    runs-on: ubuntu-latest
+jobs: #elenco processi
+  publish: #processo1
+    runs-on: ubuntu-latest #gira su una macchina Linux nuova di GitHub.
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
