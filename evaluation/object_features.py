@@ -6,9 +6,7 @@ import pandas as pd
 from scipy import ndimage
 from skimage import measure
 
-from evaluation.metrics import overlap_tables
 from evaluation.postprocess import MIN_AREA,label_instances,postprocess,predict_labels
-from train.dataset import load_img_and_masks
 
 # one column per object feature (the classifier input)
 FEATURES=["area",
@@ -37,8 +35,13 @@ def label_objects(pred_lab, prob, img, gt_lab, ring=10):
         return pd.DataFrame(columns=FEATURES + ["label", "border"])
 
     # label: a predicted object is a TP if it has a true partner with IoU > 0.5
-    _, iou = overlap_tables(pred_lab, gt_lab) # iou[pred, true]
-    is_tp = (iou > 0.5).any(axis=1)  #one bool  per PREDICTED cell
+    if gt_lab is None:                 # web app: no annotations, "label" stays 0
+        is_tp = np.zeros(n, dtype=bool)
+    else:
+        from evaluation.metrics import overlap_tables  # here: it imports torch
+
+        _, iou = overlap_tables(pred_lab, gt_lab) # iou[pred, true]
+        is_tp = (iou > 0.5).any(axis=1)  #one bool  per PREDICTED cell
 
     # per-object measures on the signal (area, shape, intensity) and on the CNN probabilities
     sig_props = measure.regionprops(pred_lab, intensity_image=signal)
@@ -100,6 +103,8 @@ def image_objects(prob, img, gt_mask, threshold=0.5, ring=10, min_distance=None,
 def build_table(pred_npz, images_dir, masks_dir, threshold=0.5, min_distance=None, min_area=MIN_AREA):
     '''All predicted objects of one split (CNN probabilities and masks from the npz).
     Extra columns: "image" (image index) and "obj" (label id of the object).'''
+    from train.dataset import load_img_and_masks  # here: it imports torch
+
     d = np.load(pred_npz)
     names = [str(n) for n in d["names"]]
     images, _ = load_img_and_masks(images_dir, masks_dir, names)

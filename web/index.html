@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>c-FOS cell counter</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap"><div><h1>c-FOS Cell Counter</h1><p>Segmentation and counting of c-FOS nuclei.</p></div>
+<nav class="tabs"><span id="slider"></span><a href="#" id="tabApp">Cell counter</a><a href="#docs" id="tabDocs">Documentation</a></nav></div></header>
+<main class="wrap" id="app">
+<div class="row"><button id="pickFiles">Add images</button><button class="alt" id="pickDir">Add folder</button><button class="alt" id="example" hidden>Load example folder</button>
+<span><strong>PNG · 8-bit RGB · 1600 × 1200 px</strong> · green c-FOS staining, nuclei about 30 px wide</span>
+<input type="file" id="files" accept=".png" multiple hidden><input type="file" id="dir" webkitdirectory multiple hidden></div>
+<div id="progress"><span id="spin"></span><p id="status" role="status">Loading the model…</p></div>
+<div id="track" hidden><div id="fill"></div></div>
+<div id="empty"><strong>Drop images or a folder here</strong></div>
+<div id="work" hidden><div><div class="tools"><label><input type="checkbox" id="all"> Select all</label><button class="alt" id="remove">Remove selected</button></div><div id="list"></div></div>
+<div><strong id="count"></strong> <label><input type="checkbox" id="show" checked> Outlines</label><canvas id="view" width="1600" height="1200"></canvas></div></div>
+<div class="row"><button id="go" disabled>Process</button><button class="alt" id="counts" hidden>Download counts CSV</button><button class="alt" id="cellsCsv" hidden>Download cells CSV</button><button class="alt" id="masks" hidden>Download masks</button></div>
+</main>
+<main class="wrap doc" id="docs" hidden>
+<nav class="toc"><a href="#docs-overview">Overview</a><a href="#docs-using-the-tool">Using the tool</a><a href="#docs-privacy">Privacy</a><a href="#docs-network">Network</a><a href="#docs-pipeline">Pipeline</a><a href="#docs-object-classifier">Object classifier</a><a href="#docs-test-results">Test results</a><a href="#docs-limitations">Limitations</a><a href="#docs-references">References</a><hr>
+<a class="ext" href="https://github.com/alirammal-ux/FNC_segmentation" target="_blank" rel="noopener">Source code ↗</a>
+<a class="ext" href="https://doi.org/10.6092/unibo/amsacta/7347" target="_blank" rel="noopener">Dataset ↗</a></nav>
+<article>
+<h2 id="docs-overview">Overview</h2><p>The tool segments and counts c-FOS-stained neuronal nuclei in fluorescence images. It was developed on the Green collection of the Fluorescent Neuronal Cells v2 dataset (Clissa et al., 2024).</p>
+<h2 id="docs-using-the-tool">Using the tool</h2><ol><li>Add images, or a folder and tick the images you want.</li><li>Press <em>Process</em>. A ✓ and the cell count appear next to each analysed image.</li><li>Click a name to check the outlines, then download the CSV files or the masks (a ZIP with a black and white mask per image, and a label image in which each cell has its own number).</li></ol>
+<h2 id="docs-privacy">Privacy: your images stay on your computer</h2>
+<p>The network and the whole pipeline run inside your browser. The page downloads the model and the software libraries to your computer; your images are never sent to a server.</p>
+<ul><li>You do not have to share sensitive or unpublished research data with anyone.</li><li>No account, registration or installation is needed.</li><li>Images and results are kept only in memory and are gone when you close the page.</li></ul>
+<p>The model and all software libraries are served by this site itself, and the page is set to block connections to any other site. The source code is public and can be inspected.</p>
+<h2 id="docs-network">Network: c-ResUNet-light</h2><p>A ResUNet (Zhang et al., 2018) with the learned colour conversion of Morelli et al. (2021), without the 5 × 5 residual block, which gave no measurable gain on this collection. It has 0.50 M parameters and a receptive field of about 96 px.</p>
+<img src="img/network.png" alt="Architecture of c-ResUNet-light" style="max-width:620px;width:100%">
+<p>Training: 512 × 512 crops with flips, rotations, brightness and contrast changes; BCE + soft Dice loss; AdamW with cosine learning rate; 100 epochs.</p>
+<h2 id="docs-pipeline">Pipeline</h2><div class="flow"><figure><img src="img/probability.png" alt="1. Probability"><strong>1. Probability</strong><br>The network gives each pixel a probability.</figure>
+<b aria-hidden="true">→</b>
+<figure><img src="img/threshold.png" alt="2. Threshold and area"><strong>2. Threshold and area</strong><br>Threshold 0.5, holes filled, objects under 300 px removed.</figure>
+<b aria-hidden="true">→</b>
+<figure><img src="img/watershed.png" alt="3. Watershed"><strong>3. Watershed</strong><br>Touching cells are split (seeds at least 20 px apart).</figure>
+<b aria-hidden="true">→</b>
+<figure><img src="img/classifier.png" alt="4. Classifier"><strong>4. Classifier</strong><br>Objects with P ≥ 0.51 are kept.</figure>
+</div>
+<h2 id="docs-object-classifier">Object classifier</h2><p>A logistic regression on ten features of each object: mean probability, relative contrast, contrast, intensity, local background, area, solidity, eccentricity, distance to the nearest object and number of objects. It was trained on out-of-fold predictions. Objects touching the image border are always kept.</p>
+<h2 id="docs-test-results">Test results</h2><p>70 images never used for training or for any choice. Object matching at IoU &gt; 0.5.</p><div class="scroll"><table><tr><th>Method</th><th>Object F1</th><th>Precision</th><th>Recall</th><th>Dice</th><th>MAE</th></tr><tr><td><strong>This pipeline</strong></td><td>0.836 [0.811, 0.859]</td><td>0.826</td><td>0.846</td><td>0.758</td><td>3.5</td></tr><tr><td>Cellpose-SAM fine-tuned</td><td>0.819</td><td>0.861</td><td>0.782</td><td>0.743</td><td>3.8</td></tr><tr><td>Cellpose-SAM zero-shot</td><td>0.574</td><td>0.412</td><td>0.944</td><td>0.579</td><td>21.6</td></tr><tr><td>Robust threshold</td><td>0.506</td><td>0.441</td><td>0.595</td><td>0.579</td><td>9.8</td></tr></table></div>
+
+<h2 id="docs-limitations">Limitations</h2><ul><li>Faint cells are the main source of errors; their annotation is subjective.</li><li>Touching cells are only partly separated.</li><li>Other stainings, magnifications or image sizes are outside the scope of the model.</li><li>For research use: check the outlines before using the counts.</li></ul>
+<h2 id="docs-references">References</h2><ul><li>Clissa et al. (2024), <a href="https://doi.org/10.6092/unibo/amsacta/7347">Fluorescent Neuronal Cells v2</a>, CC BY 4.0. Example figures come from this dataset.</li><li>Morelli et al. (2021), c-ResUNet.</li><li>Zhang et al. (2018), ResUNet.</li></ul>
+</article>
+</main>
+<footer><div class="wrap">Ali Rammal · Training data: Clissa et al., 2024 (CC BY 4.0)</div></footer>
+<script src="vendor/ort/ort.wasm.min.js"></script>
+<script src="vendor/pyodide/pyodide.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = (t, bad) => { $("status").textContent = t; $("status").className = bad ? "error" : ""; };
+const paint = () => new Promise(r => setTimeout(r, 50));
+ort.env.wasm.wasmPaths = new URL("vendor/ort/", location.href).href;
+let session, py, current, items = [], examples = [], ready = false, busy = false, stop = false, reading = 0, failed = false;
+
+const PY = `
+import io, json, sys, zipfile
+sys.path.insert(0, ".")
+import numpy as np
+from PIL import Image
+from skimage import measure
+from skimage.segmentation import find_boundaries
+from inference.pipeline import Logistic, preprocess, postprocess_cells
+meta = json.loads(meta_json)
+
+def prepare(data):
+    global img
+    im = Image.open(io.BytesIO(data.to_py()))
+    if im.format != "PNG": raise ValueError("not a PNG file")
+    if im.size != (1600, 1200): raise ValueError(f"size is {im.width} x {im.height}, needs 1600 x 1200")
+    if im.mode != "RGB": raise ValueError(f"colour mode is {im.mode}, needs 8-bit RGB")
+    img = np.array(im)
+    return preprocess(img, meta).ravel()
+
+def analyse(prob):
+    p = np.asarray(prob.to_py(), np.float32).reshape(img.shape[:2])
+    labels = postprocess_cells(p, img, Logistic(meta["classifier"]))
+    edge = find_boundaries(labels, mode="inner")
+    edge[1:] |= edge[:-1].copy()          # 2 px wide outlines
+    edge[:, 1:] |= edge[:, :-1].copy()
+    rgba = np.zeros(labels.shape + (4,), np.uint8)
+    rgba[edge] = (0, 255, 40, 255)
+    cells = [[r.label, round(r.centroid[1], 1), round(r.centroid[0], 1), int(r.area)] for r in measure.regionprops(labels)]
+    buf = io.BytesIO()
+    Image.fromarray(labels.astype(np.uint16)).save(buf, "PNG")
+    out = io.BytesIO()
+    Image.fromarray(rgba).save(out, "PNG")
+    white = io.BytesIO()
+    Image.fromarray((labels > 0).astype(np.uint8) * 255).save(white, "PNG")
+    return json.dumps(cells), out.getvalue(), buf.getvalue(), white.getvalue()
+
+def make_zip(files):
+    buf, used = io.BytesIO(), set()
+    with zipfile.ZipFile(buf, "w") as z:   # PNGs are already compressed
+        for name, mask, labels in files:
+            stem = name.rsplit(".", 1)[0]
+            new, k = stem, 2
+            while new in used:             # same file name from different folders
+                new, k = f"{stem}_{k}", k + 1
+            used.add(new)
+            z.writestr(f"masks/{new}.png", bytes(mask))
+            z.writestr(f"labels/{new}_labels.png", bytes(labels))
+    return buf.getvalue()
+`;
+
+async function setup() {
+  say("Loading the model and Python (the first visit takes longer)…");
+  session = await ort.InferenceSession.create("model.onnx");
+  py = await loadPyodide({ indexURL: "vendor/pyodide/" });
+  await py.loadPackage(["numpy", "scipy", "scikit-image", "pandas", "pillow"]);
+  for (const path of ["inference/__init__.py", "inference/pipeline.py", "evaluation/object_classifier.py",
+                      "evaluation/object_features.py", "evaluation/postprocess.py"]) {
+    const res = await fetch("../" + path);
+    if (!res.ok) throw new Error("missing file " + path);
+    py.FS.mkdirTree(path.split("/")[0]);
+    py.FS.writeFile(path, await res.text());
+  }
+  py.globals.set("meta_json", await (await fetch("meta.json")).text());
+  py.runPython(PY);
+  ready = true; refresh(); say("Ready. Add images, tick them and press Process.");
+}
+
+// kept apart from setup(), so a missing example folder never looks like a loading error
+async function findExamples() {
+  const res = await fetch("examples/examples.json");
+  if (!res.ok) return;
+  examples = await res.json(); $("example").hidden = false;
+}
+
+async function analyse(file) {
+  const input = py.globals.get("prepare")(new Uint8Array(await file.arrayBuffer()));
+  const buffer = input.getBuffer("f32");
+  const x = new ort.Tensor("float32", buffer.data.slice(), [1, 3, 1200, 1600]);
+  buffer.release(); input.destroy();
+  const out = await session.run({ image: x });
+  await paint();
+  const res = py.globals.get("analyse")(out.prob.data);
+  const [json, overlay, labels, mask] = res.toJs(); res.destroy();
+  return { cells: JSON.parse(json), overlay: new Blob([overlay], { type: "image/png" }), labels, mask };
+}
+
+// reads the PNG header only: the reason a file cannot be analysed, or "" if it can
+async function check(file) {
+  const b = new DataView(await file.slice(0, 26).arrayBuffer());
+  if (b.byteLength < 26 || b.getUint32(0) !== 0x89504e47) return "not a PNG file";
+  const w = b.getUint32(16), h = b.getUint32(20);
+  if (w !== 1600 || h !== 1200) return `size ${w} × ${h}, needs 1600 × 1200`;
+  return b.getUint8(24) === 8 && b.getUint8(25) === 2 ? "" : "needs 8-bit RGB";
+}
+
+async function add(files, fromFolder) {
+  const key = f => [f.webkitRelativePath || f.name, f.size, f.lastModified].join("|");
+  const list = [...files].filter(f => !f.name.startsWith("."))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  reading++; refresh();
+  for (const file of list) {
+    if (items.some(x => key(x.file) === key(file))) continue;
+    const item = { file, row: document.createElement("div"), box: document.createElement("input"), mark: document.createElement("em") };
+    const name = document.createElement("span");
+    items.push(item);
+    item.error = await check(file);
+    item.row.className = "item"; item.box.type = "checkbox";
+    item.box.checked = !fromFolder && !item.error;     // a folder arrives unticked: you choose
+    item.box.onchange = refresh; name.textContent = file.name; name.onclick = () => open(item);
+    if (item.error) { item.mark.textContent = item.error; item.mark.className = "bad"; }
+    item.row.append(item.box, name, item.mark); $("list").append(item.row);
+  }
+  reading--; refresh();
+  if (!current && items.length) await open(items[0]);
+  if (!busy && !reading) say(fromFolder ? "Folder loaded: tick the images to analyse, then press Process." : "Press Process to analyse the ticked images.");
+}
+
+const pending = () => items.filter(x => x.box.checked && !x.error && !x.result);
+
+function refresh() {
+  $("spin").hidden = !(reading || busy || (!ready && !failed));
+  $("work").hidden = !items.length; $("empty").hidden = !!items.length;
+  $("go").textContent = busy ? (stop ? "Stopping…" : "Stop") : "Process";
+  $("go").className = busy ? "stop" : "";
+  $("go").disabled = busy ? stop : !(ready && pending().length);
+  $("remove").disabled = busy || !items.some(x => x.box.checked);
+  $("all").checked = items.length > 0 && items.every(x => x.box.checked);
+  $("counts").hidden = !items.some(x => x.result); $("cellsCsv").hidden = $("masks").hidden = $("counts").hidden;
+}
+
+async function run() {
+  const queue = pending(), progress = n => $("fill").style.width = 100 * n / queue.length + "%";
+  busy = true; stop = false; $("track").hidden = false; progress(0); refresh();
+  let done = 0;
+  for (const item of queue) {
+    if (stop) break;
+    say(`Analysing ${item.file.name} (${done + 1} of ${queue.length}). The page may pause for a few seconds.`);
+    item.mark.textContent = "processing…";
+    await paint();
+    try {
+      item.result = await analyse(item.file);
+      item.mark.textContent = `✓ ${item.result.cells.length} cells`;
+      await open(item);
+    } catch (e) {
+      item.error = e.message.trim().split("\n").pop().replace(/^.*?Error: /, "");
+      item.mark.textContent = item.error; item.mark.className = "bad";
+    }
+    progress(++done); refresh();
+  }
+  busy = false; $("track").hidden = true; refresh();
+  say(`${stop ? "Stopped" : "Finished"}: ${done} of ${queue.length} image(s) processed.`);
+}
+
+async function open(item) {
+  current?.row.classList.remove("on");
+  current = item; item.row.classList.add("on");
+  try {
+    item.picture ??= await createImageBitmap(item.file);
+    if (item.result) item.outline ??= await createImageBitmap(item.result.overlay);
+  } catch { item.picture = null; }
+  if (current === item) draw();
+}
+
+function draw() {
+  const c = $("view").getContext("2d"), x = current;
+  $("view").hidden = !x?.picture;
+  $("count").textContent = !x ? "" : x.file.name + (x.result ? `: ${x.result.cells.length} cells` : "");
+  if (!x?.picture) return;
+  $("view").width = x.picture.width; $("view").height = x.picture.height;
+  c.drawImage(x.picture, 0, 0);
+  if (x.outline && $("show").checked) c.drawImage(x.outline, 0, 0);
+}
+
+function save(rows, file) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = file; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// quoted, and no leading = + - @ (spreadsheets would read it as a formula)
+const q = v => '"' + String(v).replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
+const done = () => items.filter(x => x.result);
+$("counts").onclick = () => save([["image", "cells"], ...done().map(x => [q(x.file.name), x.result.cells.length])], "counts.csv");
+$("cellsCsv").onclick = () => save([["image", "cell", "x_px", "y_px", "area_px"],
+  ...done().flatMap(x => x.result.cells.map(c => [q(x.file.name), ...c]))], "cells.csv");
+
+$("masks").onclick = () => {
+  const files = py.toPy(done().map(x => [x.file.name, x.result.mask, x.result.labels]));
+  const res = py.globals.get("make_zip")(files), zip = res.toJs();
+  res.destroy(); files.destroy();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([zip], { type: "application/zip" })); a.download = "masks.zip"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$("go").onclick = () => { if (busy) { stop = true; refresh(); } else run(); };
+$("all").onchange = () => { for (const x of items) x.box.checked = $("all").checked; refresh(); };
+$("remove").onclick = () => {
+  for (const x of items.filter(x => x.box.checked)) x.row.remove();
+  items = items.filter(x => !x.box.checked);
+  if (!items.includes(current)) { current = null; draw(); if (items.length) open(items[0]); }
+  refresh();
+};
+$("show").onchange = draw;
+$("pickFiles").onclick = () => $("files").click();
+$("pickDir").onclick = () => $("dir").click();
+$("files").onchange = e => { add([...e.target.files], false); e.target.value = ""; };
+$("dir").onchange = e => { add([...e.target.files], true); e.target.value = ""; };
+$("example").onclick = async () => add(await Promise.all(examples.map(async f =>
+  new File([await (await fetch("examples/" + f)).blob()], f, { lastModified: 0 }))), false);
+
+async function walk(entry) {
+  if (entry.isFile) return [await new Promise((ok, no) => entry.file(ok, no))];
+  const reader = entry.createReader(), found = [];
+  for (;;) {   // readEntries returns at most 100 entries per call
+    const batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+    if (!batch.length) return found;
+    for (const e of batch) found.push(...await walk(e));
+  }
+}
+for (const t of ["dragover", "dragleave", "drop"]) document.addEventListener(t, async e => {
+  e.preventDefault();
+  document.body.classList.toggle("over", t === "dragover");
+  if (t !== "drop") return;
+  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
+  add((await Promise.all(entries.map(walk))).flat(), entries.some(x => x.isDirectory));
+});
+// documentation is a section of the same page, so the analysed images are not lost
+const slide = () => {
+  const tab = document.querySelector(".tabs a.on");
+  $("slider").style.width = tab.offsetWidth + "px"; $("slider").style.left = tab.offsetLeft + "px";
+};
+const route = () => {
+  const docs = location.hash.startsWith("#docs"); $("docs").hidden = !docs; $("app").hidden = docs;
+  $("tabApp").classList.toggle("on", !docs); $("tabDocs").classList.toggle("on", docs); slide();
+};
+addEventListener("resize", slide);
+document.fonts.ready.then(slide);
+addEventListener("hashchange", route); route();
+// the section being read is the last heading that has reached the top of the window
+const links = [...document.querySelectorAll(".toc a:not(.ext)")];
+function spy() {
+  if ($("docs").hidden) return;
+  let active = links[0];
+  for (const a of links) if ($(a.hash.slice(1)).getBoundingClientRect().top <= document.querySelector("header").offsetHeight + 40) active = a;
+  for (const a of links) a.classList.toggle("on", a === active);
+}
+addEventListener("scroll", spy, { passive: true });
+addEventListener("resize", spy);
+addEventListener("hashchange", spy);
+spy();
+const head = () => document.documentElement.style.setProperty("--head", document.querySelector("header").offsetHeight + "px");
+addEventListener("resize", head); head();
+findExamples();
+setup().catch(e => { failed = true; refresh(); say("Loading failed: " + e.message + ". Check your connection and reload.", true); });
+</script>
+</body>
+</html>
