@@ -15,6 +15,12 @@ COPY evaluation/ evaluation/
 COPY runs/cresunet_light/best.pt runs/cresunet_light/
 COPY runs/cresunet_light/object_classifier/classifier.joblib runs/cresunet_light/object_classifier/
 COPY inference/infer.py .
+COPY nextflow_pipeline/bin/ bin/
+RUN chmod +x /app/bin/infer_batch.py
+ENV PATH="/app/bin:${PATH}"
+
 # stabilisce quale programma parte quando avvii il container.
 # quindi docker run cfos-seg equivale a eseguire python infer.py dentro /app.
-ENTRYPOINT ["python", "infer.py"]
+CMD ["python", "infer.py"]
+
+#Con CMD, docker run cfos-seg (senza argomenti) esegue ancora python infer.py (uso standalone preservato), ma docker run cfos-seg infer_batch.py --list ... esegue il comando del task

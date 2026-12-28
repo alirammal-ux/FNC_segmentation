@@ -12,7 +12,8 @@ from evaluation.predict import load_model, predict_probs
 from evaluation.watershed_classifier import delivered_labels
 from train.dataset import IMG_H, IMG_W, GreenEvalDataset
 
-RUN = Path("runs/cresunet_light")
+ROOT= Path(__file__).resolve().parent
+RUN = ROOT/"runs/cresunet_light"
 
 
 def main():
