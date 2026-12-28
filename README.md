@@ -3,6 +3,17 @@
 Segmentation (and counting) of c-FOS-stained neuronal nuclei in the **Green** collection of the
 Fluorescent Neuronal Cells v2 dataset (Clissa et al., 2024), with a light c-ResUNet trained from scratch.
 
+## [Web app](https://alirammal-ux.github.io/FNC_segmentation/)
+ 
+Try it in your browser at https://alirammal-ux.github.io/FNC_segmentation/
+
+Add images or a folder, process them,
+check the outlines and download counts, cell positions and masks.
+ 
+- The network and the post-processing run **in the browser** (ONNX Runtime Web and Pyodide): images are not uploaded.
+- Input: PNG, 8-bit RGB, 1600 × 1200 px, green c-FOS staining at the magnification of the dataset (nuclei about 30 px wide).
+  Other images are rejected or, if the staining or magnification differs, counted unreliably.
+
 ## Adopted pipeline
 
 ```
@@ -60,7 +71,7 @@ The slides presenting the project (data, model, post-processing and results) are
 ## Structure
 
 ```
-.
+
 ├── notebooks/                      the four notebooks above
 ├── documents/                      presentation slides of the project
 ├── models/
@@ -78,6 +89,15 @@ The slides presenting the project (data, model, post-processing and results) are
 │   ├── cresunet_light_cv*/         cross-validation, adopted recipe
 │   ├── cresunet_light_wm_cv*/      cross-validation, adopted recipe + weight maps
 │   └── cv_compare/                 comparison of the cross-validation runs
+├── web/                            the web app: page, ONNX model, classifier numbers, example images
+├── inference/                      pipeline without ground truth, used by the web app and by Docker
+│   ├── pipeline.py                 one image → labelled cells and count
+│   ├── export.py                   best.pt + classifier → web/model.onnx, web/meta.json
+│   ├── check_parity.py             original vs web pipeline on the same images
+│   ├── vendor.py                   downloads the browser libraries (checksums verified)
+│   └── infer.py                    command line inference on a folder (Docker entry point)
+├── .github/workflows/pages.yml     publishes the web app on GitHub Pages
+├── Dockerfile                      container for command line inference
 ├── experiments/                    the experiments tried (experiments.ipynb), index of the results, TTA code
 ├── other_methods/                  compared methods (threshold baselines, Cellpose) and how they were obtained
 ├── kaggle/                         GPU notebooks (training, cross-validation, recipe variants) and how to run them

@@ -14,8 +14,7 @@ COPY train/ train/
 COPY evaluation/ evaluation/
 COPY runs/cresunet_light/best.pt runs/cresunet_light/
 COPY runs/cresunet_light/object_classifier/classifier.joblib runs/cresunet_light/object_classifier/
-COPY infer.py .
-
+COPY inference/infer.py .
 # stabilisce quale programma parte quando avvii il container.
 # quindi docker run cfos-seg equivale a eseguire python infer.py dentro /app.
 ENTRYPOINT ["python", "infer.py"]
