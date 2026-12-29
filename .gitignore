@@ -3,3 +3,4 @@ __pycache__/
 .ipynb_checkpoints/
 *.pptx
 web/vendor/
+web/index_no_worker.html
